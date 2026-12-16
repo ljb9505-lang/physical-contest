@@ -1,0 +1,2192 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>2027 문태고등학교 날개한마당 - 실시간 안내 & 관리</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Pretendard Font -->
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    * {
+      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      background-color: #e2e8f0;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      justify-content: center;
+      min-height: 100vh;
+    }
+    /* 모바일 프레임 규격 (max-width: 430px) */
+    #app-shell {
+      width: 100%;
+      max-width: 430px;
+      background-color: #f8fafc;
+      min-height: 100vh;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+      overflow-x: hidden;
+    }
+    /* 커스텀 스크롤바 숨김 */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    @keyframes pulse-ring {
+      0% { transform: scale(0.8); opacity: 0.8; }
+      70% { transform: scale(1.6); opacity: 0; }
+      100% { transform: scale(1.6); opacity: 0; }
+    }
+    .live-dot::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 9999px;
+      background-color: #ef4444;
+      animation: pulse-ring 1.5s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+    }
+  </style>
+</head>
+<body>
+  <div id="app-shell">
+    <!-- 상단 고정 헤더 -->
+    <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="w-8 h-8 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-sm shrink-0">
+          <i data-lucide="trophy" class="w-4 h-4"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5">
+            <h1 class="text-[15px] font-extrabold text-slate-900 tracking-tight truncate">2027 문태고등학교 날개한마당</h1>
+            <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-red-50 text-red-600 border border-red-200 shrink-0">
+              <span class="relative w-1.5 h-1.5 rounded-full bg-red-500 live-dot"></span>
+              LIVE
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-500 font-medium truncate" id="sync-status-text">실시간 경기 현황 동기화 중...</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        <!-- 수동 즉시 새로고침 버튼 -->
+        <button onclick="triggerManualRefresh()" title="지금 새로고침" class="p-1.5 rounded-xl bg-slate-100 text-slate-600 border border-slate-200 active:scale-95 transition">
+          <i data-lucide="refresh-cw" id="manual-refresh-icon" class="w-3.5 h-3.5"></i>
+        </button>
+
+        <!-- 관리자 모드 상태 배지 -->
+        <button onclick="openAdminFromAnywhere()" id="header-admin-badge" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200 active:scale-95 transition">
+          <span id="header-lock-icon-wrap" class="inline-flex items-center">
+            <i data-lucide="lock" class="w-3.5 h-3.5 text-slate-500"></i>
+          </span>
+          <span id="header-lock-text">잠금됨</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 상단 고정 학년 분류 바 (1학년 / 2학년 / 3학년 큰 틀 전환) -->
+    <div id="global-grade-bar" class="hidden sticky top-[57px] z-20 bg-slate-50/95 backdrop-blur-md border-b border-slate-200/80 px-4 py-2">
+      <div class="flex items-center gap-1.5">
+        <button onclick="resetToGradePortal()" title="학년 선택 첫 화면으로" class="p-2 rounded-xl bg-white border border-slate-200 text-slate-600 hover:text-slate-900 active:scale-95 transition shrink-0">
+          <i data-lucide="layout-grid" class="w-4 h-4"></i>
+        </button>
+        <div class="grid grid-cols-3 gap-1.5 flex-1 bg-slate-200/80 p-1 rounded-2xl">
+          <button onclick="selectGlobalGrade('1학년')" data-global-grade="1학년" class="global-grade-btn py-1.5 rounded-xl text-xs font-extrabold transition">1학년</button>
+          <button onclick="selectGlobalGrade('2학년')" data-global-grade="2학년" class="global-grade-btn py-1.5 rounded-xl text-xs font-extrabold transition">2학년</button>
+          <button onclick="selectGlobalGrade('3학년')" data-global-grade="3학년" class="global-grade-btn py-1.5 rounded-xl text-xs font-extrabold transition">3학년</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 토스트 / 안내 메시지 배너 -->
+    <div id="toast-container" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 w-[90%] max-w-[390px] pointer-events-none flex flex-col gap-2"></div>
+
+    <!-- 메인 콘텐츠 스크롤 영역 -->
+    <main id="main-content" class="flex-1 pb-24 px-4 pt-4 space-y-5 overflow-y-auto">
+      <!-- 동적 렌더링 영역 -->
+    </main>
+
+    <!-- 하단 고정 탭 내비게이션 (4개 탭) -->
+    <nav id="bottom-nav" class="hidden fixed bottom-0 w-full max-w-[430px] bg-white/95 backdrop-blur-md border-t border-slate-200 px-2 py-1.5 z-40 grid grid-cols-4 gap-1 shadow-[0_-4px_12px_rgba(0,0,0,0.03)]">
+      <button onclick="switchTab('home')" data-tab="home" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-blue-600 transition">
+        <i data-lucide="radio" class="w-5 h-5 mb-0.5"></i>
+        <span class="text-[11px] font-bold">실시간/일정</span>
+      </button>
+      <button onclick="switchTab('grades')" data-tab="grades" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-slate-600 transition">
+        <i data-lucide="git-fork" class="w-5 h-5 mb-0.5"></i>
+        <span class="text-[11px] font-semibold">공식 대진표</span>
+      </button>
+      <button onclick="switchTab('stats')" data-tab="stats" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-slate-600 transition">
+        <i data-lucide="bar-chart-3" class="w-5 h-5 mb-0.5"></i>
+        <span class="text-[11px] font-semibold">점수통계</span>
+      </button>
+      <button onclick="switchTab('admin')" data-tab="admin" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-slate-600 transition">
+        <i data-lucide="shield-check" class="w-5 h-5 mb-0.5"></i>
+        <span class="text-[11px] font-semibold">관리자</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Firebase & 앱 로직 -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================================
+    // 1. 문태고등학교 날개 체육한마당 운영계획서 기반 데이터 (1·2·3학년 각 1~7반)
+    // =========================================================================
+    const DEFAULT_STATE = {
+      classes: [
+        { id: '1반', name: '1반', color: '#2563eb', bgLight: '#eff6ff', motto: '질풍노도 1반!' },
+        { id: '2반', name: '2반', color: '#10b981', bgLight: '#ecfdf5', motto: '무적함대 2반!' },
+        { id: '3반', name: '3반', color: '#f59e0b', bgLight: '#fffbeb', motto: '불꽃투혼 3반!' },
+        { id: '4반', name: '4반', color: '#8b5cf6', bgLight: '#f5f3ff', motto: '승리요정 4반!' },
+        { id: '5반', name: '5반', color: '#ec4899', bgLight: '#fdf2f8', motto: '천하무적 5반!' },
+        { id: '6반', name: '6반', color: '#06b6d4', bgLight: '#ecfeff', motto: '최강단합 6반!' },
+        { id: '7반', name: '7반', color: '#f97316', bgLight: '#fff7ed', motto: '비상하라 7반!' }
+      ],
+      // 운영계획서 제15항 공식 종목 및 배점표 반영
+      events: [
+        { id: 'football', name: '축구', icon: 'trophy', points: { 1: 100, 2: 70, 3: 50, 4: 50 }, desc: '남학생 11인제(후보 3) · 전후반 15분', location: '운동장' },
+        { id: 'basketball', name: '농구', icon: 'dribbble', points: { 1: 100, 2: 70, 3: 50, 4: 50 }, desc: '남학생 5인제(후보 3) · 12분 2쿼터', location: '미봉홀' },
+        { id: 'dodgeball', name: '피구', icon: 'circle-dot', points: { 1: 100, 2: 70, 3: 50, 4: 50 }, desc: '여학생 10인제(후보 2) · 3판 2선승', location: '3.1운동장' },
+        { id: 'bigvolleyball', name: '빅발리볼', icon: 'volleyball', points: { 1: 100, 2: 70, 3: 50, 4: 50 }, desc: '여학생 9인제(후보 2) · 15점 2세트 선승', location: '미봉홀' },
+        { id: 'threeleg', name: '3인4각', icon: 'users', points: { 1: 110, 2: 80, 3: 60, 4: 60 }, desc: '단체 21명(3명씩 7팀) · 콘 반환 계주', location: '운동장' },
+        { id: 'missionrun', name: '미션달리기', icon: 'flag', points: { 1: 100, 2: 70, 3: 50, 4: 50 }, desc: '남 3·여 3명 · 구간 미션 수행', location: '운동장' },
+        { id: 'grouprope', name: '단체줄넘기', icon: 'repeat', points: { 1: 100, 2: 70, 3: 50, 4: 50 }, desc: '남 6·여 6·보조 2명 · 2회 합산', location: '3.1운동장' },
+        { id: 'tugofwar', name: '줄다리기', icon: 'anchor', points: { 1: 130, 2: 80, 3: 60, 4: 60 }, desc: '남 10·여 10명 · 3판 2선승제', location: '운동장' },
+        { id: 'relay', name: '학생 계주', icon: 'footprints', points: { 1: 120, 2: 90, 3: 70, 4: 70 }, desc: '남 4·여 4명(여학생 선발) · 4위~ 10점 차등', location: '운동장' }
+      ],
+      // 운영계획서 1일차·2일차 시간표 및 공식 대진표 반영
+      matches: [
+        // --- 1일차 오전 경기 (9:20 ~ 12:40) ---
+        {
+          id: 'd1_1', day: '1일차', grade: '1학년', eventId: 'football', round: '준결승1 (1-1·2 vs 1-3·5)',
+          time: '09:20', location: '운동장', status: 'finished',
+          teamA: '1반', teamB: '3반', scoreA: 2, scoreB: 1, awarded: false,
+          notice: '1-1·2 연합팀 승리! 결승 진출 (3·4위 50점 확보)'
+        },
+        {
+          id: 'd1_2', day: '1일차', grade: '2학년', eventId: 'dodgeball', round: '준결승1 (2-1·2 vs 2-4·5)',
+          time: '09:20', location: '3.1운동장', status: 'finished',
+          teamA: '2반', teamB: '4반', scoreA: 1, scoreB: 2, awarded: false,
+          notice: '2-4·5 연합팀 2:1 승리! 결승 진출'
+        },
+        {
+          id: 'd1_3', day: '1일차', grade: '3학년', eventId: 'basketball', round: '준결승1 (3-1·5 vs 3-2·7)',
+          time: '09:20', location: '미봉홀', status: 'finished',
+          teamA: '1반', teamB: '7반', scoreA: 28, scoreB: 32, awarded: false,
+          notice: '3-2·7 연합팀 승리! 2일차 농구 결승 진출'
+        },
+        {
+          id: 'd1_4', day: '1일차', grade: '1학년', eventId: 'basketball', round: '준결승1 (1-3·7 vs 1-4·5)',
+          time: '10:00', location: '미봉홀', status: 'live',
+          teamA: '3반', teamB: '5반', scoreA: 18, scoreB: 16, awarded: false,
+          notice: '미봉홀 진행중! 2쿼터 종료 3분 전'
+        },
+        {
+          id: 'd1_5', day: '1일차', grade: '2학년', eventId: 'football', round: '준결승1 (2-2·3 vs 2-5·7)',
+          time: '10:00', location: '운동장', status: 'live',
+          teamA: '2반', teamB: '7반', scoreA: 1, scoreB: 1, awarded: false,
+          notice: '운동장 후반전 접전 중! 동점 시 5인 승부차기'
+        },
+        {
+          id: 'd1_6', day: '1일차', grade: '3학년', eventId: 'dodgeball', round: '준결승1 (3-3·6 vs 3-2·4)',
+          time: '10:00', location: '3.1운동장', status: 'live',
+          teamA: '6반', teamB: '4반', scoreA: 1, scoreB: 0, awarded: false,
+          notice: '3.1운동장 2세트 진행중 (안경 착용 불가, 고글 가능)'
+        },
+        {
+          id: 'd1_7', day: '1일차', grade: '1학년', eventId: 'dodgeball', round: '준결승1 (1-1·2 vs 1-4·7)',
+          time: '10:40', location: '3.1운동장', status: 'upcoming',
+          teamA: '1반', teamB: '7반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '1학년 출전 선수는 10:30까지 3.1운동장 집결'
+        },
+        {
+          id: 'd1_8', day: '1일차', grade: '2학년', eventId: 'basketball', round: '준결승1 (2-6·7 vs 2-2·5)',
+          time: '10:40', location: '미봉홀', status: 'upcoming',
+          teamA: '6반', teamB: '5반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '2학년 농구 선수단 10분 전 미봉홀 코트 대기'
+        },
+        {
+          id: 'd1_9', day: '1일차', grade: '3학년', eventId: 'football', round: '준결승1 (3-1·4 vs 3-2·5)',
+          time: '10:40', location: '운동장', status: 'upcoming',
+          teamA: '1반', teamB: '5반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '3학년 축구 준결승1 운동장 집결'
+        },
+        {
+          id: 'd1_10', day: '1일차', grade: '1학년', eventId: 'bigvolleyball', round: '준결승1,2 (1-1·5 vs 1-3·4 / 1-2·7 vs 1-6)',
+          time: '11:20', location: '미봉홀', status: 'upcoming',
+          teamA: '1반', teamB: '6반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '미봉홀 빅발리볼 준결승 연속 진행 (1-6반 부전승 합류)'
+        },
+        {
+          id: 'd1_11', day: '1일차', grade: '2학년', eventId: 'missionrun', round: '학년 전 반 결승 (1~7반)',
+          time: '11:20', location: '운동장', status: 'upcoming',
+          teamA: '1반', teamB: '7반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '2학년 1~7반 주자 6명(남3·여3) 운동장 출발선 대기'
+        },
+        {
+          id: 'd1_12', day: '1일차', grade: '3학년', eventId: 'tugofwar', round: '토너먼트 (1:3 / 5:6 / 4:7 / 2부전)',
+          time: '11:20', location: '운동장', status: 'upcoming',
+          teamA: '1반', teamB: '3반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '3학년 1~7반 전원(남10·여10) 운동장 터치라인 집결'
+        },
+        {
+          id: 'd1_13', day: '1일차', grade: '1학년', eventId: 'missionrun', round: '학년 전 반 결승 (1~7반)',
+          time: '12:00', location: '운동장', status: 'upcoming',
+          teamA: '1반', teamB: '7반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '1학년 1~7반 주자 6명 운동장 집결'
+        },
+        {
+          id: 'd1_14', day: '1일차', grade: '2학년', eventId: 'tugofwar', round: '토너먼트 (2:5 / 7:6 / 3:4 / 1부전)',
+          time: '12:00', location: '운동장', status: 'upcoming',
+          teamA: '2반', teamB: '5반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '2학년 1~7반 줄다리기 대진 (1반 부전승)'
+        },
+        {
+          id: 'd1_15', day: '1일차', grade: '3학년', eventId: 'bigvolleyball', round: '준결승1,2 (3-4·7 vs 3-2·5 / 3-1·6 vs 3-3)',
+          time: '12:00', location: '미봉홀', status: 'upcoming',
+          teamA: '4반', teamB: '3반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '3학년 빅발리볼 준결승 (3-3반 부전승 합류)'
+        },
+
+        // --- 1일차 오후 경기 (13:40 ~ 16:20) ---
+        {
+          id: 'd1_16', day: '1일차', grade: '1학년', eventId: 'tugofwar', round: '토너먼트 (1:7 / 2:3 / 5:6 / 4부전)',
+          time: '13:40', location: '운동장', status: 'upcoming',
+          teamA: '1반', teamB: '7반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '점심시간 종료 후 1학년 1~7반 운동장 집결 (4반 부전승)'
+        },
+        {
+          id: 'd1_17', day: '1일차', grade: '2학년', eventId: 'bigvolleyball', round: '준결승1,2 (2-4·5 vs 2-1·3 / 2-2·6 vs 2-7)',
+          time: '13:40', location: '미봉홀', status: 'upcoming',
+          teamA: '4반', teamB: '7반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '2학년 빅발리볼 준결승 (2-7반 부전승 합류)'
+        },
+        {
+          id: 'd1_18', day: '1일차', grade: '3학년', eventId: 'missionrun', round: '학년 전 반 결승 (1~7반)',
+          time: '13:40', location: '운동장', status: 'upcoming',
+          teamA: '1반', teamB: '7반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '3학년 미션달리기 1~7반 운동장 집결'
+        },
+        {
+          id: 'd1_19', day: '1일차', grade: '1학년', eventId: 'football', round: '준결승2 (1-4·7 vs 1-6부전승)',
+          time: '14:20', location: '운동장', status: 'upcoming',
+          teamA: '4반', teamB: '6반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '1학년 축구 준결승2 (1-6반 부전승)'
+        },
+        {
+          id: 'd1_20', day: '1일차', grade: '2학년', eventId: 'basketball', round: '준결승2 (2-3·4 vs 2-1부전승)',
+          time: '14:20', location: '미봉홀', status: 'upcoming',
+          teamA: '3반', teamB: '1반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '2학년 농구 준결승2 (2-1반 부전승)'
+        },
+        {
+          id: 'd1_21', day: '1일차', grade: '3학년', eventId: 'dodgeball', round: '준결승2 (3-5·7 vs 3-1부전승)',
+          time: '14:20', location: '3.1운동장', status: 'upcoming',
+          teamA: '5반', teamB: '1반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '3학년 피구 준결승2 (3-1반 부전승)'
+        },
+        {
+          id: 'd1_22', day: '1일차', grade: '1학년', eventId: 'basketball', round: '준결승2 (1-1·6 vs 1-2부전승)',
+          time: '15:00', location: '미봉홀', status: 'upcoming',
+          teamA: '1반', teamB: '2반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '1학년 농구 준결승2 (1-2반 부전승)'
+        },
+        {
+          id: 'd1_23', day: '1일차', grade: '2학년', eventId: 'dodgeball', round: '준결승2 (2-3·7 vs 2-6부전승)',
+          time: '15:00', location: '3.1운동장', status: 'upcoming',
+          teamA: '3반', teamB: '6반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '2학년 피구 준결승2 (2-6반 부전승)'
+        },
+        {
+          id: 'd1_24', day: '1일차', grade: '3학년', eventId: 'football', round: '준결승2 (3-3·7 vs 3-6부전승)',
+          time: '15:00', location: '운동장', status: 'upcoming',
+          teamA: '3반', teamB: '6반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '3학년 축구 준결승2 (3-6반 부전승)'
+        },
+        {
+          id: 'd1_25', day: '1일차', grade: '1학년', eventId: 'dodgeball', round: '준결승2 (1-5·6 vs 1-3부전승)',
+          time: '15:40', location: '3.1운동장', status: 'upcoming',
+          teamA: '5반', teamB: '3반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '1학년 피구 준결승2 (1-3반 부전승)'
+        },
+        {
+          id: 'd1_26', day: '1일차', grade: '2학년', eventId: 'football', round: '준결승2 (2-1·4 vs 2-6부전승)',
+          time: '15:40', location: '운동장', status: 'upcoming',
+          teamA: '1반', teamB: '6반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '2학년 축구 준결승2 (2-6반 부전승)'
+        },
+        {
+          id: 'd1_27', day: '1일차', grade: '3학년', eventId: 'basketball', round: '준결승2 (3-4·6 vs 3-3부전승)',
+          time: '15:40', location: '미봉홀', status: 'upcoming',
+          teamA: '4반', teamB: '3반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '3학년 농구 준결승2 (3-3반 부전승)'
+        },
+
+        // --- 2일차 경기 (9:20 ~ 16:20) ---
+        {
+          id: 'd2_1', day: '2일차', grade: '1학년', eventId: 'basketball', round: '결승전',
+          time: '09:20', location: '미봉홀', status: 'upcoming',
+          teamA: '3반', teamB: '2반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '2일차 첫 경기! 1학년 농구 결승 미봉홀 집결'
+        },
+        {
+          id: 'd2_2', day: '2일차', grade: '2학년', eventId: 'football', round: '결승전',
+          time: '09:20', location: '운동장', status: 'upcoming',
+          teamA: '2반', teamB: '6반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '2학년 축구 결승 운동장 집결'
+        },
+        {
+          id: 'd2_3', day: '2일차', grade: '3학년', eventId: 'dodgeball', round: '결승전',
+          time: '09:20', location: '3.1운동장', status: 'upcoming',
+          teamA: '6반', teamB: '1반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '3학년 피구 결승 3.1운동장 집결'
+        },
+        {
+          id: 'd2_4', day: '2일차', grade: '1학년', eventId: 'football', round: '결승전',
+          time: '10:00', location: '운동장', status: 'upcoming',
+          teamA: '1반', teamB: '6반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '1학년 축구 결승 운동장 집결'
+        },
+        {
+          id: 'd2_5', day: '2일차', grade: '2학년', eventId: 'dodgeball', round: '결승전',
+          time: '10:00', location: '3.1운동장', status: 'upcoming',
+          teamA: '4반', teamB: '6반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '2학년 피구 결승 3.1운동장 집결'
+        },
+        {
+          id: 'd2_6', day: '2일차', grade: '3학년', eventId: 'basketball', round: '결승전',
+          time: '10:00', location: '미봉홀', status: 'upcoming',
+          teamA: '7반', teamB: '3반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '3학년 농구 결승 미봉홀 집결'
+        },
+        {
+          id: 'd2_7', day: '2일차', grade: '1학년', eventId: 'dodgeball', round: '결승전',
+          time: '10:40', location: '3.1운동장', status: 'upcoming',
+          teamA: '1반', teamB: '3반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '1학년 피구 결승 3.1운동장 집결'
+        },
+        {
+          id: 'd2_8', day: '2일차', grade: '2학년', eventId: 'basketball', round: '결승전',
+          time: '10:40', location: '미봉홀', status: 'upcoming',
+          teamA: '6반', teamB: '1반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '2학년 농구 결승 미봉홀 집결'
+        },
+        {
+          id: 'd2_9', day: '2일차', grade: '3학년', eventId: 'football', round: '결승전',
+          time: '10:40', location: '운동장', status: 'upcoming',
+          teamA: '1반', teamB: '6반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '3학년 축구 결승 운동장 집결'
+        },
+        {
+          id: 'd2_10', day: '2일차', grade: '1학년', eventId: 'bigvolleyball', round: '결승전',
+          time: '11:20', location: '미봉홀', status: 'upcoming',
+          teamA: '1반', teamB: '6반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '1학년 빅발리볼 결승 미봉홀'
+        },
+        {
+          id: 'd2_11', day: '2일차', grade: '2학년', eventId: 'threeleg', round: '학년 전 반 결승 (21명·7조)',
+          time: '11:20', location: '운동장', status: 'upcoming',
+          teamA: '1반', teamB: '7반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '2학년 1~7반 3인4각 운동장 집결'
+        },
+        {
+          id: 'd2_12', day: '2일차', grade: '3학년', eventId: 'grouprope', round: '순서: 3→1→4→2→7→5→6반',
+          time: '11:20', location: '3.1운동장', status: 'upcoming',
+          teamA: '3반', teamB: '6반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '3학년 단체줄넘기 진행순서: 3·1·4·2·7·5·6반'
+        },
+        {
+          id: 'd2_13', day: '2일차', grade: '1학년', eventId: 'grouprope', round: '순서: 4→5→7→1→3→2→6반',
+          time: '12:00', location: '3.1운동장', status: 'upcoming',
+          teamA: '4반', teamB: '6반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '1학년 단체줄넘기 진행순서: 4·5·7·1·3·2·6반'
+        },
+        {
+          id: 'd2_14', day: '2일차', grade: '2학년', eventId: 'bigvolleyball', round: '결승전',
+          time: '12:00', location: '미봉홀', status: 'upcoming',
+          teamA: '4반', teamB: '7반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '2학년 빅발리볼 결승 미봉홀'
+        },
+        {
+          id: 'd2_15', day: '2일차', grade: '3학년', eventId: 'threeleg', round: '학년 전 반 결승 (21명·7조)',
+          time: '12:00', location: '운동장', status: 'upcoming',
+          teamA: '1반', teamB: '7반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '3학년 1~7반 3인4각 운동장 집결'
+        },
+        {
+          id: 'd2_16', day: '2일차', grade: '1학년', eventId: 'threeleg', round: '학년 전 반 결승 (21명·7조)',
+          time: '13:40', location: '미봉홀', status: 'upcoming',
+          teamA: '1반', teamB: '7반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '1학년 3인4각 (운영계획서 시간표 기준 미봉홀 집결)'
+        },
+        {
+          id: 'd2_17', day: '2일차', grade: '2학년', eventId: 'grouprope', round: '순서: 5→7→4→2→6→1→3반',
+          time: '13:40', location: '3.1운동장', status: 'upcoming',
+          teamA: '5반', teamB: '3반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '2학년 단체줄넘기 진행순서: 5·7·4·2·6·1·3반'
+        },
+        {
+          id: 'd2_18', day: '2일차', grade: '3학년', eventId: 'bigvolleyball', round: '결승전',
+          time: '13:40', location: '미봉홀', status: 'upcoming',
+          teamA: '4반', teamB: '3반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '3학년 빅발리볼 결승 미봉홀'
+        },
+        {
+          id: 'd2_19', day: '2일차', grade: '전학년', eventId: 'football', round: '사제동행 축구 (단판승)',
+          time: '14:20', location: '운동장', status: 'upcoming',
+          teamA: '학생자치회', teamB: '교직원팀', scoreA: 0, scoreB: 0, awarded: true,
+          notice: '이벤트 경기! 전교생 운동장 스탠드 응원 집결'
+        },
+        {
+          id: 'd2_20', day: '2일차', grade: '전학년', eventId: 'relay', round: '학년별 학생 계주 (1~7레인)',
+          time: '15:20', location: '운동장', status: 'upcoming',
+          teamA: '1반', teamB: '7반', scoreA: 0, scoreB: 0, awarded: false,
+          notice: '1학년(1·7·6·2·4·3·5) / 2학년(3·5·6·4·7·2·1) / 3학년(7·3·5·4·2·1·6) 레인'
+        }
+      ],
+      // 학년별(1·2·3학년) · 반별(1~7반) 9개 공식 종목 점수 테이블
+      bonusPoints: {
+        '1학년': {
+          '1반': { football: 0, basketball: 0, dodgeball: 0, bigvolleyball: 0, threeleg: 0, missionrun: 0, grouprope: 0, tugofwar: 0, relay: 0 },
+          '2반': { football: 0, basketball: 0, dodgeball: 0, bigvolleyball: 0, threeleg: 0, missionrun: 0, grouprope: 0, tugofwar: 0, relay: 0 },
+          '3반': { football: 0, basketball: 0, dodgeball: 0, bigvolleyball: 0, threeleg: 0, missionrun: 0, grouprope: 0, tugofwar: 0, relay: 0 },
+          '4반': { football: 0, basketball: 0, dodgeball: 0, bigvolleyball: 0, threeleg: 0, missionrun: 0, grouprope: 0, tugofwar: 0, relay: 0 },
+          '5반': { football: 0, basketball: 0, dodgeball: 0, bigvolleyball: 0, threeleg: 0, missionrun: 0, grouprope: 0, tugofwar: 0, relay: 0 },
+          '6반': { football: 0, basketball: 0, dodgeball: 0, bigvolleyball: 0, threeleg: 0, missionrun: 0, grouprope: 0, tugofwar: 0, relay: 0 },
+          '7반': { football: 0, basketball: 0, dodgeball: 0, bigvolleyball: 0, threeleg: 0, missionrun: 0, grouprope: 0, tugofwar: 0, relay: 0 }
+        },
+        '2학년': {
+          '1반': { football: 0, basketball: 0, dodgeball: 0, bigvolleyball: 0, threeleg: 0, missionrun: 0, grouprope: 0, tugofwar: 0, relay: 0 },
+          '2반': { football: 0, basketball: 0, dodgeball: 0, bigvolleyball: 0, threeleg: 0, missionrun: 0, grouprope: 0, tugofwar: 0, relay: 0 },
+          '3반': { football: 0, basketball: 0, dodgeball: 0, bigvolleyball: 0, threeleg: 0, missionrun: 0, grouprope: 0, tugofwar: 0, relay: 0 },
+          '4반': { football: 0, basketball: 0, dodgeball: 0, bigvolleyball: 0, threeleg: 0, missionrun: 0, grouprope: 0, tugofwar: 0, relay: 0 },
+          '5반': { football: 0, basketball: 0, dodgeball: 0, bigvolleyball: 0, threeleg: 0, missionrun: 0, grouprope: 0, tugofwar: 0, relay: 0 },
+          '6반': { football: 0, basketball: 0, dodgeball: 0, bigvolleyball: 0, threeleg: 0, missionrun: 0, grouprope: 0, tugofwar: 0, relay: 0 },
+          '7반': { football: 0, basketball: 0, dodgeball: 0, bigvolleyball: 0, threeleg: 0, missionrun: 0, grouprope: 0, tugofwar: 0, relay: 0 }
+        },
+        '3학년': {
+          '1반': { football: 0, basketball: 0, dodgeball: 0, bigvolleyball: 0, threeleg: 0, missionrun: 0, grouprope: 0, tugofwar: 0, relay: 0 },
+          '2반': { football: 0, basketball: 0, dodgeball: 0, bigvolleyball: 0, threeleg: 0, missionrun: 0, grouprope: 0, tugofwar: 0, relay: 0 },
+          '3반': { football: 0, basketball: 0, dodgeball: 0, bigvolleyball: 0, threeleg: 0, missionrun: 0, grouprope: 0, tugofwar: 0, relay: 0 },
+          '4반': { football: 0, basketball: 0, dodgeball: 0, bigvolleyball: 0, threeleg: 0, missionrun: 0, grouprope: 0, tugofwar: 0, relay: 0 },
+          '5반': { football: 0, basketball: 0, dodgeball: 0, bigvolleyball: 0, threeleg: 0, missionrun: 0, grouprope: 0, tugofwar: 0, relay: 0 },
+          '6반': { football: 0, basketball: 0, dodgeball: 0, bigvolleyball: 0, threeleg: 0, missionrun: 0, grouprope: 0, tugofwar: 0, relay: 0 },
+          '7반': { football: 0, basketball: 0, dodgeball: 0, bigvolleyball: 0, threeleg: 0, missionrun: 0, grouprope: 0, tugofwar: 0, relay: 0 }
+        }
+      },
+      // 운영계획서 제14항 공식 대진표 및 순서/레인 요약
+      officialBrackets: {
+        '1학년': [
+          { event: '축구 (운동장)', bracket: '준결승1: (1-1·2 vs 1-3·5) / 준결승2: (1-4·7 vs 1-6부전)' },
+          { event: '피구 (3.1운동장)', bracket: '준결승1: (1-1·2 vs 1-4·7) / 준결승2: (1-5·6 vs 1-3부전)' },
+          { event: '농구 (미봉홀)', bracket: '준결승1: (1-3·7 vs 1-4·5) / 준결승2: (1-1·6 vs 1-2부전)' },
+          { event: '빅발리볼 (미봉홀)', bracket: '준결승1: (1-1·5 vs 1-3·4) / 준결승2: (1-2·7 vs 1-6부전)' },
+          { event: '줄다리기 (운동장)', bracket: '1:7 / 2:3 / 5:6 / 4반 부전승' },
+          { event: '단체줄넘기 (3.1운동장)', bracket: '진행순서: ①4반 → ②5반 → ③7반 → ④1반 → ⑤3반 → ⑥2반 → ⑦6반' },
+          { event: '학생 계주 (운동장)', bracket: '레인배정: 1R(1반) 2R(7반) 3R(6반) 4R(2반) 5R(4반) 6R(3반) 7R(5반)' }
+        ],
+        '2학년': [
+          { event: '축구 (운동장)', bracket: '준결승1: (2-2·3 vs 2-5·7) / 준결승2: (2-1·4 vs 2-6부전)' },
+          { event: '피구 (3.1운동장)', bracket: '준결승1: (2-1·2 vs 2-4·5) / 준결승2: (2-3·7 vs 2-6부전)' },
+          { event: '농구 (미봉홀)', bracket: '준결승1: (2-6·7 vs 2-2·5) / 준결승2: (2-3·4 vs 2-1부전)' },
+          { event: '빅발리볼 (미봉홀)', bracket: '준결승1: (2-4·5 vs 2-1·3) / 준결승2: (2-2·6 vs 2-7부전)' },
+          { event: '줄다리기 (운동장)', bracket: '2:5 / 7:6 / 3:4 / 1반 부전승' },
+          { event: '단체줄넘기 (3.1운동장)', bracket: '진행순서: ①5반 → ②7반 → ③4반 → ④2반 → ⑤6반 → ⑥1반 → ⑦3반' },
+          { event: '학생 계주 (운동장)', bracket: '레인배정: 1R(3반) 2R(5반) 3R(6반) 4R(4반) 5R(7반) 6R(2반) 7R(1반)' }
+        ],
+        '3학년': [
+          { event: '축구 (운동장)', bracket: '준결승1: (3-1·4 vs 3-2·5) / 준결승2: (3-3·7 vs 3-6부전)' },
+          { event: '피구 (3.1운동장)', bracket: '준결승1: (3-3·6 vs 3-2·4) / 준결승2: (3-5·7 vs 3-1부전)' },
+          { event: '농구 (미봉홀)', bracket: '준결승1: (3-1·5 vs 3-2·7) / 준결승2: (3-4·6 vs 3-3부전)' },
+          { event: '빅발리볼 (미봉홀)', bracket: '준결승1: (3-4·7 vs 3-2·5) / 준결승2: (3-1·6 vs 3-3부전)' },
+          { event: '줄다리기 (운동장)', bracket: '1:3 / 5:6 / 4:7 / 2반 부전승' },
+          { event: '단체줄넘기 (3.1운동장)', bracket: '진행순서: ①3반 → ②1반 → ③4반 → ④2반 → ⑤7반 → ⑥5반 → ⑦6반' },
+          { event: '학생 계주 (운동장)', bracket: '레인배정: 1R(7반) 2R(3반) 3R(5반) 4R(4반) 5R(2반) 6R(1반) 7R(6반)' }
+        ]
+      }
+    };
+
+    // =========================================================================
+    // 2. 앱 상태 관리 및 Firebase 연동
+    // =========================================================================
+    let appState = JSON.parse(JSON.stringify(DEFAULT_STATE));
+    let selectedGrade = null; // null(초기 1·2·3학년 선택 화면) | '1학년' | '2학년' | '3학년'
+    let currentTab = 'home';
+    let homeDayFilter = '1일차'; // 1일차 | 2일차 | all
+    let homeFilter = 'all'; // all | live | upcoming | finished
+    let gradeFilter = '1학년';
+    let statsGradeFilter = '1학년';
+
+    // 관리자 인증 상태 (기본 PIN: 1234)
+    const ADMIN_PIN = '1234';
+    let isAdminUnlocked = false;
+    let pinInputBuffer = '';
+    let adminSubTab = 'matches';
+
+    // 차트 인스턴스
+    let stackedBarChart = null;
+    let eventShareChart = null;
+
+    // 1분(60초) 자동 새로고침 타이머 변수
+    const AUTO_REFRESH_INTERVAL_SEC = 60;
+    let refreshCountdown = AUTO_REFRESH_INTERVAL_SEC;
+    let lastUpdatedTimeStr = '';
+    let autoRefreshTimerId = null;
+
+    // Firebase 핸들
+    let db = null;
+    let stateDocRef = null;
+    let isFirebaseReady = false;
+    const STORAGE_KEY = 'moontae_sports_festival_2027_v1';
+
+    async function initFirebaseSync() {
+      // 로컬 스토리지 우선 로드
+      try {
+        const cached = localStorage.getItem(STORAGE_KEY);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (parsed && parsed.matches && parsed.bonusPoints) {
+            appState = parsed;
+          }
+        }
+      } catch (e) {
+        console.warn('로컬 캐시 로드 건너뜀:', e);
+      }
+
+      lastUpdatedTimeStr = formatCurrentTime();
+      updateSyncStatusDisplay();
+      renderCurrentTab();
+
+      try {
+        if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+          const firebaseConfig = JSON.parse(__firebase_config);
+          const app = initializeApp(firebaseConfig);
+          const auth = getAuth(app);
+          db = getFirestore(app);
+
+          if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+            await signInWithCustomToken(auth, __initial_auth_token);
+          } else {
+            await signInAnonymously(auth);
+          }
+
+          const appId = typeof __app_id !== 'undefined' ? __app_id : 'moontae-festival-2027';
+          stateDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'festivalState', 'live');
+
+          const snap = await getDoc(stateDocRef);
+          if (!snap.exists()) {
+            await setDoc(stateDocRef, appState);
+          } else {
+            appState = snap.data();
+          }
+
+          isFirebaseReady = true;
+          lastUpdatedTimeStr = formatCurrentTime();
+          updateSyncStatusDisplay();
+          renderCurrentTab();
+
+          onSnapshot(stateDocRef, (docSnap) => {
+            if (docSnap.exists()) {
+              appState = docSnap.data();
+              try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+              } catch (err) {}
+              lastUpdatedTimeStr = formatCurrentTime();
+              refreshCountdown = AUTO_REFRESH_INTERVAL_SEC;
+              updateSyncStatusDisplay();
+              if (!isUserActivelyTyping()) {
+                renderCurrentTab();
+              }
+            }
+          });
+        }
+      } catch (err) {
+        console.warn('클라우드 동기화 비활성화(로컬 모드로 정상 동작):', err);
+      }
+    }
+
+    function formatCurrentTime() {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      const ss = String(now.getSeconds()).padStart(2, '0');
+      return `${hh}:${mm}:${ss}`;
+    }
+
+    function updateSyncStatusDisplay() {
+      const el = document.getElementById('sync-status-text');
+      if (!el) return;
+      const timeLabel = lastUpdatedTimeStr || formatCurrentTime();
+      el.textContent = `갱신 ${timeLabel} · ${refreshCountdown}초 후 자동새로고침`;
+    }
+
+    function isUserActivelyTyping() {
+      const active = document.activeElement;
+      if (!active) return false;
+      const tag = active.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+    }
+
+    async function performDataRefresh(isManual = false) {
+      try {
+        if (isFirebaseReady && stateDocRef) {
+          const snap = await getDoc(stateDocRef);
+          if (snap.exists()) {
+            appState = snap.data();
+          }
+        } else {
+          const cached = localStorage.getItem(STORAGE_KEY);
+          if (cached) {
+            const parsed = JSON.parse(cached);
+            if (parsed && parsed.matches && parsed.bonusPoints) {
+              appState = parsed;
+            }
+          }
+        }
+      } catch (err) {
+        console.warn('새로고침 중 오류:', err);
+      }
+
+      lastUpdatedTimeStr = formatCurrentTime();
+      refreshCountdown = AUTO_REFRESH_INTERVAL_SEC;
+      updateSyncStatusDisplay();
+
+      if (isManual || !isUserActivelyTyping()) {
+        renderCurrentTab();
+      }
+
+      if (isManual) {
+        showToast('최신 경기 현황으로 새로고침되었습니다.', 'info');
+      }
+    }
+
+    window.triggerManualRefresh = function() {
+      const icon = document.getElementById('manual-refresh-icon');
+      if (icon) {
+        icon.classList.add('animate-spin');
+        setTimeout(() => icon.classList.remove('animate-spin'), 500);
+      }
+      performDataRefresh(true);
+    };
+
+    function startAutoRefreshLoop() {
+      if (autoRefreshTimerId) clearInterval(autoRefreshTimerId);
+      autoRefreshTimerId = setInterval(() => {
+        refreshCountdown -= 1;
+        if (refreshCountdown <= 0) {
+          performDataRefresh(false);
+        } else {
+          updateSyncStatusDisplay();
+        }
+      }, 1000);
+    }
+
+    async function persistState(toastMessage = '변경 사항이 저장되었습니다.') {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (e) {}
+
+      lastUpdatedTimeStr = formatCurrentTime();
+      refreshCountdown = AUTO_REFRESH_INTERVAL_SEC;
+      updateSyncStatusDisplay();
+      renderCurrentTab();
+
+      if (toastMessage) {
+        showToast(toastMessage, 'success');
+      }
+
+      if (isFirebaseReady && stateDocRef) {
+        try {
+          await setDoc(stateDocRef, appState);
+        } catch (err) {
+          console.error('Firestore 저장 실패:', err);
+        }
+      }
+    }
+
+    // =========================================================================
+    // 3. 공통 데이터 조회 & 점수 집계 유틸리티
+    // =========================================================================
+    function getEventById(eventId) {
+      return appState.events.find(e => e.id === eventId) || {
+        id: eventId,
+        name: '기타 경기',
+        icon: 'trophy',
+        points: { 1: 100, 2: 70, 3: 50, 4: 50 },
+        desc: '',
+        location: '운동장'
+      };
+    }
+
+    function getClassById(classId) {
+      return appState.classes.find(c => c.id === classId) || {
+        id: classId,
+        name: classId,
+        color: '#475569',
+        bgLight: '#f1f5f9',
+        motto: '파이팅!'
+      };
+    }
+
+    function calculateStandings(targetGrade = '1학년') {
+      const gradesToInclude = targetGrade === 'all' ? ['1학년', '2학년', '3학년'] : [targetGrade];
+
+      const map = {};
+      appState.classes.forEach(cls => {
+        const byEvent = {};
+        appState.events.forEach(ev => {
+          byEvent[ev.id] = 0;
+        });
+        map[cls.id] = {
+          classInfo: cls,
+          byEvent,
+          total: 0
+        };
+      });
+
+      // 1) 기본/수동 입력된 학년별 점수 합산
+      gradesToInclude.forEach(g => {
+        const gradeBonus = appState.bonusPoints?.[g] || {};
+        appState.classes.forEach(cls => {
+          const clsScores = gradeBonus[cls.id] || {};
+          appState.events.forEach(ev => {
+            const pts = Number(clsScores[ev.id] || 0);
+            map[cls.id].byEvent[ev.id] += pts;
+            map[cls.id].total += pts;
+          });
+        });
+      });
+
+      // 2) 종료된 경기 중 자동 배점 반영 대상 집계
+      appState.matches.forEach(m => {
+        if (m.status !== 'finished') return;
+        if (m.awarded) return;
+        if (!gradesToInclude.includes(m.grade)) return;
+        if (!map[m.teamA] || !map[m.teamB]) return;
+
+        const ev = getEventById(m.eventId);
+        const sA = Number(m.scoreA || 0);
+        const sB = Number(m.scoreB || 0);
+        if (sA === sB) return;
+
+        const isFinals = (m.round || '').includes('결승') && !(m.round || '').includes('준결승');
+        const winnerId = sA > sB ? m.teamA : m.teamB;
+        const loserId = sA > sB ? m.teamB : m.teamA;
+
+        if (isFinals) {
+          const winPts = ev.points?.[1] || 100;
+          const losePts = ev.points?.[2] || 70;
+          map[winnerId].byEvent[ev.id] = (map[winnerId].byEvent[ev.id] || 0) + winPts;
+          map[winnerId].total += winPts;
+          map[loserId].byEvent[ev.id] = (map[loserId].byEvent[ev.id] || 0) + losePts;
+          map[loserId].total += losePts;
+        } else {
+          // 준결승 패배 팀은 공동 3·4위 배점 확보
+          const thirdPts = ev.points?.[3] || 50;
+          map[loserId].byEvent[ev.id] = (map[loserId].byEvent[ev.id] || 0) + thirdPts;
+          map[loserId].total += thirdPts;
+        }
+      });
+
+      return Object.values(map).sort((a, b) => b.total - a.total);
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+
+      const styles = {
+        success: 'bg-emerald-600 text-white border-emerald-500',
+        error: 'bg-rose-600 text-white border-rose-500',
+        info: 'bg-slate-900 text-white border-slate-700'
+      }[type] || 'bg-slate-900 text-white border-slate-700';
+
+      const toast = document.createElement('div');
+      toast.className = `${styles} border px-4 py-2.5 rounded-2xl text-xs font-bold shadow-lg flex items-center justify-between gap-2 transition-all duration-300`;
+      toast.textContent = message;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(-6px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 2600);
+    }
+
+    function updateHeaderAdminBadge() {
+      const badge = document.getElementById('header-admin-badge');
+      const iconWrap = document.getElementById('header-lock-icon-wrap');
+      const lockText = document.getElementById('header-lock-text');
+      if (!badge || !iconWrap || !lockText) return;
+
+      if (isAdminUnlocked) {
+        badge.className = 'flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 active:scale-95 transition';
+        iconWrap.innerHTML = '<i data-lucide="unlock" class="w-3.5 h-3.5 text-emerald-600"></i>';
+        lockText.textContent = '관리중';
+      } else {
+        badge.className = 'flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200 active:scale-95 transition';
+        iconWrap.innerHTML = '<i data-lucide="lock" class="w-3.5 h-3.5 text-slate-500"></i>';
+        lockText.textContent = '잠금됨';
+      }
+      lucide.createIcons();
+    }
+
+    // =========================================================================
+    // 4. 내비게이션 및 학년 전환 상태 동기화
+    // =========================================================================
+    function syncGlobalGradeUI() {
+      const bar = document.getElementById('global-grade-bar');
+      const nav = document.getElementById('bottom-nav');
+      if (!bar || !nav) return;
+
+      if (!selectedGrade) {
+        bar.classList.add('hidden');
+        nav.classList.add('hidden');
+        return;
+      }
+
+      bar.classList.remove('hidden');
+      nav.classList.remove('hidden');
+
+      const gradeColors = {
+        '1학년': 'bg-indigo-600 text-white shadow-sm',
+        '2학년': 'bg-emerald-600 text-white shadow-sm',
+        '3학년': 'bg-amber-600 text-white shadow-sm'
+      };
+
+      document.querySelectorAll('.global-grade-btn').forEach(btn => {
+        const g = btn.getAttribute('data-global-grade');
+        if (g === selectedGrade) {
+          btn.className = `global-grade-btn py-1.5 rounded-xl text-xs font-extrabold transition ${gradeColors[g]}`;
+        } else {
+          btn.className = 'global-grade-btn py-1.5 rounded-xl text-xs font-extrabold transition text-slate-600 hover:text-slate-900';
+        }
+      });
+    }
+
+    window.selectGlobalGrade = function(grade) {
+      selectedGrade = grade;
+      gradeFilter = grade;
+      statsGradeFilter = grade;
+      syncGlobalGradeUI();
+      switchTab(currentTab || 'home');
+    };
+
+    window.resetToGradePortal = function() {
+      selectedGrade = null;
+      syncGlobalGradeUI();
+      renderCurrentTab();
+      const main = document.getElementById('main-content');
+      if (main) main.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    window.openAdminFromAnywhere = function() {
+      if (!selectedGrade) {
+        selectedGrade = '1학년';
+        gradeFilter = '1학년';
+        statsGradeFilter = '1학년';
+      }
+      syncGlobalGradeUI();
+      switchTab('admin');
+    };
+
+    window.switchTab = function(tabName) {
+      if (!selectedGrade) {
+        selectedGrade = '1학년';
+        gradeFilter = '1학년';
+        statsGradeFilter = '1학년';
+      }
+      currentTab = tabName;
+      syncGlobalGradeUI();
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const isTarget = btn.getAttribute('data-tab') === tabName;
+        btn.classList.toggle('text-blue-600', isTarget);
+        btn.classList.toggle('text-slate-400', !isTarget);
+        const label = btn.querySelector('span');
+        if (label) {
+          label.classList.toggle('font-bold', isTarget);
+          label.classList.toggle('font-semibold', !isTarget);
+        }
+      });
+      updateHeaderAdminBadge();
+      renderCurrentTab();
+      const main = document.getElementById('main-content');
+      if (main) main.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    function renderCurrentTab() {
+      const main = document.getElementById('main-content');
+      if (!main) return;
+
+      syncGlobalGradeUI();
+
+      if (!selectedGrade) {
+        main.innerHTML = renderGradePortal();
+        lucide.createIcons();
+        return;
+      }
+
+      if (currentTab === 'home') {
+        main.innerHTML = renderHomeTab();
+      } else if (currentTab === 'grades') {
+        main.innerHTML = renderGradesTab();
+      } else if (currentTab === 'stats') {
+        main.innerHTML = renderStatsTab();
+        setTimeout(initCharts, 20);
+      } else if (currentTab === 'admin') {
+        main.innerHTML = renderAdminTab();
+      }
+
+      lucide.createIcons();
+    }
+
+    // =========================================================================
+    // 4-1. 초기 최상위 학년 선택 화면 (1학년 · 2학년 · 3학년 큰 틀 분류)
+    // =========================================================================
+    function renderGradePortal() {
+      const grades = [
+        {
+          id: '1학년',
+          badge: '1st GRADE',
+          classesText: '1학년 1반 ~ 7반',
+          gradient: 'from-indigo-600 to-blue-700',
+          border: 'border-indigo-200',
+          softBg: 'bg-indigo-50 text-indigo-700'
+        },
+        {
+          id: '2학년',
+          badge: '2nd GRADE',
+          classesText: '2학년 1반 ~ 7반',
+          gradient: 'from-emerald-600 to-teal-700',
+          border: 'border-emerald-200',
+          softBg: 'bg-emerald-50 text-emerald-700'
+        },
+        {
+          id: '3학년',
+          badge: '3rd GRADE',
+          classesText: '3학년 1반 ~ 7반',
+          gradient: 'from-amber-500 to-orange-600',
+          border: 'border-amber-200',
+          softBg: 'bg-amber-50 text-amber-800'
+        }
+      ];
+
+      return `
+        <section class="py-2 space-y-5">
+          <!-- 상단 환영 안내 카드 -->
+          <div class="bg-slate-900 text-white rounded-3xl p-5 shadow-md space-y-1.5 relative overflow-hidden">
+            <span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-500/20 text-blue-300 border border-blue-400/30">
+              운동장 · 3.1운동장 · 미봉홀
+            </span>
+            <h2 class="text-lg font-black tracking-tight">학년을 먼저 선택해 주세요</h2>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              1학년 · 2학년 · 3학년별로 실시간 경기 현황, 경기장 이동 안내, 공식 대진표 및 학급별 점수 통계를 확인할 수 있습니다.
+            </p>
+          </div>
+
+          <!-- 1학년 / 2학년 / 3학년 대형 선택 카드 -->
+          <div class="space-y-3">
+            ${grades.map(g => {
+              const gradeMatches = appState.matches.filter(m => (m.grade || '1학년') === g.id || m.grade === '전학년');
+              const liveMatches = gradeMatches.filter(m => m.status === 'live');
+              const upcomingCount = gradeMatches.filter(m => m.status === 'upcoming').length;
+              const standings = calculateStandings(g.id);
+              const leader = standings[0];
+
+              return `
+                <button onclick="selectGlobalGrade('${g.id}')" class="w-full text-left bg-white rounded-3xl p-4 border ${g.border} shadow-sm hover:shadow-md active:scale-[0.99] transition space-y-3">
+                  <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                      <div class="w-12 h-12 rounded-2xl bg-gradient-to-br ${g.gradient} text-white flex flex-col items-center justify-center shadow-sm shrink-0">
+                        <span class="text-base font-black leading-none">${g.id.replace('학년', '')}</span>
+                        <span class="text-[10px] font-bold mt-0.5">학년</span>
+                      </div>
+                      <div>
+                        <div class="flex items-center gap-1.5">
+                          <h3 class="text-base font-black text-slate-900">${g.id} 경기장</h3>
+                          ${liveMatches.length > 0 ? `
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-red-50 text-red-600 border border-red-200 flex items-center gap-1">
+                              <span class="w-1.5 h-1.5 rounded-full bg-red-500 animate-ping"></span>
+                              진행중 ${liveMatches.length}
+                            </span>
+                          ` : ''}
+                        </div>
+                        <p class="text-xs text-slate-500 font-medium mt-0.5">${g.classesText} · 총 ${gradeMatches.length}경기</p>
+                      </div>
+                    </div>
+                    <div class="w-8 h-8 rounded-full bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+                      <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                    </div>
+                  </div>
+
+                  <div class="flex items-center justify-between pt-2.5 border-t border-slate-100 text-[11px]">
+                    <span class="px-2.5 py-1 rounded-lg font-bold ${g.softBg}">
+                      예정 경기 ${upcomingCount}건
+                    </span>
+                    <span class="font-bold text-slate-600">
+                      현재 선두: <strong class="text-slate-900">${leader ? `${leader.classInfo.name} (${leader.total}점)` : '-'}</strong>
+                    </span>
+                  </div>
+                </button>
+              `;
+            }).join('')}
+          </div>
+
+          <!-- 심판/관리자 빠른 진입 버튼 -->
+          <div class="pt-1">
+            <button onclick="openAdminFromAnywhere()" class="w-full py-3 rounded-2xl bg-white border border-slate-200 text-slate-600 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-98 transition">
+              <i data-lucide="shield-check" class="w-4 h-4 text-slate-500"></i>
+              <span>심판 및 관리자 모드 바로가기</span>
+            </button>
+          </div>
+        </section>
+      `;
+    }
+
+    // =========================================================================
+    // 5. 탭 1: [실시간/일정] 선택된 학년 중심 홈 화면 렌더링
+    // =========================================================================
+    function renderHomeTab() {
+      const targetGrade = selectedGrade || '1학년';
+      const gradeMatches = appState.matches.filter(m => (m.grade || '1학년') === targetGrade || m.grade === '전학년');
+      const liveMatches = gradeMatches.filter(m => m.status === 'live');
+      const upcomingMatches = gradeMatches.filter(m => m.status === 'upcoming').slice(0, 3);
+      const filteredMatches = gradeMatches.filter(m => {
+        const matchDay = m.day || '1일차';
+        const dayOk = homeDayFilter === 'all' ? true : matchDay === homeDayFilter;
+        const statusOk = homeFilter === 'all' ? true : m.status === homeFilter;
+        return dayOk && statusOk;
+      });
+
+      return `
+        <!-- 섹션 1: 지금 진행 중인 경기 하이라이트 -->
+        <section class="space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-extrabold text-slate-800 flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-red-500 animate-ping"></span>
+              ${targetGrade} 지금 진행 중인 경기
+            </h2>
+            <span class="text-xs font-semibold text-blue-600">${liveMatches.length}경기 진행중</span>
+          </div>
+
+          ${liveMatches.length === 0 ? `
+            <div class="bg-white rounded-2xl p-5 border border-slate-200/80 text-center">
+              <p class="text-sm font-bold text-slate-700">현재 진행 중인 ${targetGrade} 경기가 없습니다</p>
+              <p class="text-xs text-slate-400 mt-1">아래 다음 경기 안내를 확인하고 미리 이동해주세요!</p>
+            </div>
+          ` : `
+            <div class="space-y-3">
+              ${liveMatches.map(m => {
+                const ev = getEventById(m.eventId);
+                const cA = getClassById(m.teamA);
+                const cB = getClassById(m.teamB);
+                const gradeLabel = m.grade || '공통';
+                return `
+                  <div class="bg-gradient-to-br from-slate-900 via-slate-800 to-blue-950 text-white rounded-3xl p-4 shadow-md border border-slate-700/60 relative overflow-hidden">
+                    <div class="flex items-center justify-between mb-3 gap-1.5">
+                      <div class="flex items-center gap-1.5 min-w-0">
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-500 text-white flex items-center gap-1 shrink-0">
+                          <span class="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>
+                          진행중
+                        </span>
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-blue-500/30 text-blue-200 border border-blue-400/30 shrink-0">${gradeLabel}</span>
+                        <span class="text-xs font-bold text-blue-100 truncate">${ev.name} · ${m.round}</span>
+                      </div>
+                      <span class="text-xs font-semibold text-slate-300 shrink-0">${m.time}</span>
+                    </div>
+
+                    <!-- 스코어보드 -->
+                    <div class="grid grid-cols-3 items-center text-center my-2">
+                      <div class="flex flex-col items-center">
+                        <span class="w-11 h-11 rounded-2xl flex items-center justify-center text-sm font-extrabold shadow-inner mb-1" style="background-color:${cA.color}">
+                          ${m.teamA}
+                        </span>
+                        <span class="text-[11px] text-slate-300 font-medium">${cA.motto}</span>
+                      </div>
+
+                      <div class="flex items-center justify-center gap-2.5">
+                        <span class="text-3xl font-black tracking-tight text-white">${m.scoreA}</span>
+                        <span class="text-sm font-bold text-slate-400">:</span>
+                        <span class="text-3xl font-black tracking-tight text-white">${m.scoreB}</span>
+                      </div>
+
+                      <div class="flex flex-col items-center">
+                        <span class="w-11 h-11 rounded-2xl flex items-center justify-center text-sm font-extrabold shadow-inner mb-1" style="background-color:${cB.color}">
+                          ${m.teamB}
+                        </span>
+                        <span class="text-[11px] text-slate-300 font-medium">${cB.motto}</span>
+                      </div>
+                    </div>
+
+                    <!-- 경기장 위치 강조 배지 -->
+                    <div class="mt-3 pt-2.5 border-t border-white/10 flex items-center justify-between gap-2">
+                      <div class="flex items-center gap-1.5 text-amber-300 text-xs font-bold shrink-0">
+                        <i data-lucide="map-pin" class="w-4 h-4 shrink-0"></i>
+                        <span>장소: ${m.location}</span>
+                      </div>
+                      <span class="text-[11px] text-slate-300 truncate">${m.notice || ''}</span>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `}
+        </section>
+
+        <!-- 섹션 2: 다음 경기 이동 안내 배너 및 카드 -->
+        <section class="space-y-2.5">
+          <div class="bg-amber-50 border border-amber-200/90 rounded-2xl p-3 flex items-start gap-2.5">
+            <div class="w-8 h-8 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0 mt-0.5">
+              <i data-lucide="megaphone" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <h3 class="text-xs font-extrabold text-amber-900">문태고 경기장 이동 안내 (운동장 · 3.1운동장 · 미봉홀)</h3>
+              <p class="text-[11px] text-amber-800 leading-relaxed mt-0.5">
+                출전 선수는 경기 시작 <strong class="underline">10분 전까지</strong> 해당 경기장(운동장/3.1운동장/미봉홀)에 집결해 주세요. (피구 안경 착용 금지)
+              </p>
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            ${upcomingMatches.map(m => {
+              const ev = getEventById(m.eventId);
+              const gradeLabel = m.grade || '공통';
+              return `
+                <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm flex items-center justify-between gap-3">
+                  <div class="space-y-1 min-w-0">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-slate-900 text-white">${gradeLabel}</span>
+                      <span class="px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-blue-50 text-blue-700">${m.day || '1일차'} ${m.time}</span>
+                      <span class="text-xs font-extrabold text-slate-800 truncate">${ev.name} · ${m.round}</span>
+                    </div>
+                    <div class="flex items-center gap-1.5 text-xs font-bold text-slate-600">
+                      <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800">${m.teamA}</span>
+                      <span class="text-slate-400">vs</span>
+                      <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800">${m.teamB}</span>
+                    </div>
+                  </div>
+                  <div class="text-right shrink-0">
+                    <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      <i data-lucide="navigation" class="w-3 h-3"></i>
+                      ${m.location}
+                    </span>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </section>
+
+        <!-- 섹션 3: 1일차·2일차 전체 타임테이블 -->
+        <section class="space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-extrabold text-slate-800">${targetGrade} 1·2일차 경기 타임테이블</h2>
+            <span class="text-[11px] font-semibold text-slate-400">점심 12:40~13:40</span>
+          </div>
+
+          <!-- 일차 선택 탭 -->
+          <div class="grid grid-cols-3 gap-1.5 bg-slate-200/70 p-1 rounded-2xl">
+            ${[
+              { id: '1일차', label: '1일차 (예선·준결승)' },
+              { id: '2일차', label: '2일차 (결승·계주)' },
+              { id: 'all', label: '전체 일정' }
+            ].map(d => `
+              <button onclick="setHomeDayFilter('${d.id}')" class="py-1.5 rounded-xl text-[11px] font-extrabold transition ${
+                homeDayFilter === d.id
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-600'
+              }">
+                ${d.label}
+              </button>
+            `).join('')}
+          </div>
+
+          <!-- 상태 필터 칩 -->
+          <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            ${[
+              { id: 'all', label: '전체' },
+              { id: 'live', label: '진행중' },
+              { id: 'upcoming', label: '예정' },
+              { id: 'finished', label: '종료' }
+            ].map(f => `
+              <button onclick="setHomeFilter('${f.id}')" class="px-3.5 py-1.5 rounded-full text-xs font-bold transition shrink-0 ${
+                homeFilter === f.id
+                  ? 'bg-slate-900 text-white shadow-sm'
+                  : 'bg-white text-slate-600 border border-slate-200'
+              }">
+                ${f.label}
+              </button>
+            `).join('')}
+          </div>
+
+          <!-- 타임테이블 리스트 -->
+          <div class="space-y-2.5">
+            ${filteredMatches.length === 0 ? `
+              <div class="bg-white rounded-2xl p-6 border border-slate-200 text-center text-xs text-slate-400">
+                해당 조건의 경기가 없습니다.
+              </div>
+            ` : filteredMatches.map(m => renderMatchCard(m)).join('')}
+          </div>
+        </section>
+      `;
+    }
+
+    function renderMatchCard(m) {
+      const ev = getEventById(m.eventId);
+      const gradeLabel = m.grade || '공통';
+      const gradeBadgeColors = {
+        '1학년': 'bg-indigo-50 text-indigo-700 border-indigo-200',
+        '2학년': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+        '3학년': 'bg-amber-50 text-amber-700 border-amber-200',
+        '전학년': 'bg-purple-50 text-purple-700 border-purple-200'
+      }[gradeLabel] || 'bg-slate-100 text-slate-700 border-slate-200';
+
+      const statusBadge = {
+        live: '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-700 shrink-0">진행중</span>',
+        upcoming: '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700 shrink-0">예정</span>',
+        finished: '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-600 shrink-0">종료</span>'
+      }[m.status];
+
+      return `
+        <div class="bg-white rounded-2xl p-3.5 border ${m.status === 'live' ? 'border-red-300 ring-2 ring-red-50' : 'border-slate-200/80'} shadow-sm">
+          <div class="flex items-center justify-between mb-2 gap-1.5">
+            <div class="flex items-center gap-1.5 flex-wrap min-w-0">
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-600">${m.day || '1일차'}</span>
+              <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold border ${gradeBadgeColors}">${gradeLabel}</span>
+              <span class="text-xs font-extrabold text-slate-500">${m.time}</span>
+              <span class="text-xs font-bold text-slate-800">${ev.name}</span>
+              <span class="text-[11px] text-slate-400">· ${m.round}</span>
+            </div>
+            ${statusBadge}
+          </div>
+
+          <div class="flex items-center justify-between bg-slate-50 rounded-xl px-3 py-2">
+            <div class="flex items-center gap-2">
+              <span class="font-extrabold text-sm text-slate-800">${m.teamA}</span>
+            </div>
+            <div class="flex items-center gap-2 font-black text-base">
+              <span class="${m.status !== 'upcoming' ? 'text-slate-900' : 'text-slate-300'}">${m.status !== 'upcoming' ? m.scoreA : '-'}</span>
+              <span class="text-xs text-slate-400">:</span>
+              <span class="${m.status !== 'upcoming' ? 'text-slate-900' : 'text-slate-300'}">${m.status !== 'upcoming' ? m.scoreB : '-'}</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="font-extrabold text-sm text-slate-800">${m.teamB}</span>
+            </div>
+          </div>
+
+          <div class="mt-2 flex items-center justify-between text-[11px] text-slate-500 gap-2">
+            <span class="flex items-center gap-1 font-bold text-blue-600 shrink-0">
+              <i data-lucide="map-pin" class="w-3 h-3"></i>
+              ${m.location}
+            </span>
+            <span class="truncate">${m.notice || ''}</span>
+          </div>
+        </div>
+      `;
+    }
+
+    window.setHomeDayFilter = function(day) {
+      homeDayFilter = day;
+      renderCurrentTab();
+    };
+
+    window.setHomeFilter = function(filter) {
+      homeFilter = filter;
+      renderCurrentTab();
+    };
+
+    // =========================================================================
+    // 6. 탭 2: [공식 대진표] 선택된 학년의 대진표 및 경기 목록
+    // =========================================================================
+    function renderGradesTab() {
+      const targetGrade = selectedGrade || '1학년';
+      const gradeMetaMap = {
+        '1학년': {
+          id: '1학년',
+          title: '1학년 공식 대진표 & 경기 일정',
+          subtitle: '1학년 1반~7반 · 구기(합반) 및 단체전 대진 현황',
+          accentBg: 'bg-indigo-600',
+          softBg: 'bg-indigo-50',
+          softText: 'text-indigo-700',
+          borderColor: 'border-indigo-200'
+        },
+        '2학년': {
+          id: '2학년',
+          title: '2학년 공식 대진표 & 경기 일정',
+          subtitle: '2학년 1반~7반 · 구기(합반) 및 단체전 대진 현황',
+          accentBg: 'bg-emerald-600',
+          softBg: 'bg-emerald-50',
+          softText: 'text-emerald-700',
+          borderColor: 'border-emerald-200'
+        },
+        '3학년': {
+          id: '3학년',
+          title: '3학년 공식 대진표 & 경기 일정',
+          subtitle: '3학년 1반~7반 · 구기(합반) 및 단체전 대진 현황',
+          accentBg: 'bg-amber-600',
+          softBg: 'bg-amber-50',
+          softText: 'text-amber-700',
+          borderColor: 'border-amber-200'
+        }
+      };
+
+      const g = gradeMetaMap[targetGrade];
+      const gradeMatches = appState.matches.filter(m => (m.grade || '1학년') === g.id || m.grade === '전학년');
+      const liveCount = gradeMatches.filter(m => m.status === 'live').length;
+      const upcomingCount = gradeMatches.filter(m => m.status === 'upcoming').length;
+      const brackets = appState.officialBrackets?.[g.id] || [];
+
+      return `
+        <section class="space-y-4">
+          <div class="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-sm space-y-3">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-center gap-2.5">
+                <div class="w-10 h-10 rounded-2xl ${g.accentBg} text-white flex items-center justify-center font-black text-sm shrink-0 shadow-sm">
+                  ${g.id.replace('학년', '')}학년
+                </div>
+                <div>
+                  <h2 class="text-sm font-extrabold text-slate-900">${g.title}</h2>
+                  <p class="text-[11px] text-slate-500">${g.subtitle}</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- 공식 대진표 요약 박스 -->
+            <div class="${g.softBg} border ${g.borderColor} rounded-2xl p-3 space-y-1.5">
+              <div class="flex items-center justify-between text-[11px] font-extrabold ${g.softText}">
+                <span>📋 ${g.id} 종목별 공식 대진표 & 순서</span>
+                <span>총 ${gradeMatches.length}경기 (진행 ${liveCount} · 예정 ${upcomingCount})</span>
+              </div>
+              <div class="space-y-1 pt-1 border-t border-black/5">
+                ${brackets.map(b => `
+                  <div class="text-[11px] leading-snug text-slate-700">
+                    <span class="font-extrabold text-slate-900">[${b.event}]</span> ${b.bracket}
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+
+            <!-- 해당 학년 경기 카드 목록 -->
+            <div class="space-y-2.5 pt-0.5">
+              ${gradeMatches.length === 0 ? `
+                <p class="text-xs text-slate-400 text-center py-4">등록된 ${g.id} 경기가 없습니다.</p>
+              ` : gradeMatches.map(m => renderMatchCard(m)).join('')}
+            </div>
+          </div>
+        </section>
+      `;
+    }
+
+    window.setGradeFilter = function(gradeId) {
+      gradeFilter = gradeId;
+      renderCurrentTab();
+    };
+
+    // =========================================================================
+    // 7. 탭 3: [점수통계] 선택된 학년 종합 순위, 공식 배점표 및 Chart.js 시각화
+    // =========================================================================
+    function renderStatsTab() {
+      const targetGrade = selectedGrade || '1학년';
+      if (statsGradeFilter !== targetGrade && statsGradeFilter !== 'all') {
+        statsGradeFilter = targetGrade;
+      }
+      const standings = calculateStandings(statsGradeFilter);
+      const gradeTitlePrefix = statsGradeFilter === 'all' ? '전 학년 합산' : targetGrade;
+
+      return `
+        <section class="space-y-5">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-extrabold text-slate-900">${gradeTitlePrefix} 실시간 순위 & 배점</h2>
+              <p class="text-xs text-slate-500 mt-0.5">상단 바에서 학년을 바꾸면 해당 학년 통계로 전환됩니다.</p>
+            </div>
+            <button onclick="toggleStatsAllGrades()" class="px-3 py-1.5 rounded-xl text-[11px] font-extrabold border transition shrink-0 ${
+              statsGradeFilter === 'all'
+                ? 'bg-slate-900 text-white border-slate-900'
+                : 'bg-white text-slate-700 border-slate-200'
+            }">
+              ${statsGradeFilter === 'all' ? `${targetGrade}만 보기` : '전학년 합산 보기'}
+            </button>
+          </div>
+
+          <!-- 종합 순위 리더보드 (1~7반) -->
+          <div class="space-y-2.5">
+            ${standings.map((item, idx) => {
+              const rank = idx + 1;
+              const topRankBadges = {
+                1: '<span class="w-7 h-7 rounded-xl bg-amber-400 text-amber-950 font-black text-xs flex items-center justify-center shadow-sm">1위</span>',
+                2: '<span class="w-7 h-7 rounded-xl bg-slate-300 text-slate-800 font-black text-xs flex items-center justify-center">2위</span>',
+                3: '<span class="w-7 h-7 rounded-xl bg-orange-300 text-orange-950 font-black text-xs flex items-center justify-center">3위</span>'
+              };
+              const rankBadge = topRankBadges[rank] || `<span class="w-7 h-7 rounded-xl bg-slate-100 text-slate-500 font-bold text-xs flex items-center justify-center">${rank}위</span>`;
+
+              const classDisplayName = statsGradeFilter === 'all'
+                ? `${item.classInfo.name} (1~3학년 합산)`
+                : `${statsGradeFilter} ${item.classInfo.name}`;
+
+              return `
+                <div class="bg-white rounded-2xl p-3.5 border ${rank === 1 ? 'border-amber-300 ring-2 ring-amber-50' : 'border-slate-200/80'} shadow-sm flex items-center justify-between">
+                  <div class="flex items-center gap-3">
+                    ${rankBadge}
+                    <div>
+                      <div class="flex items-center gap-1.5">
+                        <span class="w-2.5 h-2.5 rounded-full" style="background-color:${item.classInfo.color}"></span>
+                        <span class="text-sm font-extrabold text-slate-900">${classDisplayName}</span>
+                      </div>
+                      <p class="text-[11px] text-slate-400 mt-0.5">${item.classInfo.motto}</p>
+                    </div>
+                  </div>
+                  <div class="text-right">
+                    <span class="text-lg font-black text-slate-900">${item.total}</span>
+                    <span class="text-xs font-bold text-slate-500">점</span>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <!-- 차트 1: 반별 종목 누적 점수 막대 그래프 -->
+          <div class="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-sm space-y-2">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-extrabold text-slate-800">${gradeTitlePrefix} 종목별 획득 점수 누적 분석</h3>
+              <span class="text-[10px] font-semibold text-slate-400">단위: 점</span>
+            </div>
+            <div class="h-60 w-full relative">
+              <canvas id="stacked-score-chart"></canvas>
+            </div>
+          </div>
+
+          <!-- 상세 종목별 점수 매트릭스 테이블 -->
+          <div class="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-sm space-y-2.5 overflow-x-auto">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-extrabold text-slate-800">${gradeTitlePrefix} 9개 종목 세부 득점표</h3>
+              <span class="text-[10px] text-slate-400">좌우 스크롤 가능</span>
+            </div>
+            <table class="w-full min-w-[520px] text-center border-collapse text-xs">
+              <thead>
+                <tr class="border-b border-slate-200 text-slate-500 font-bold">
+                  <th class="py-2 text-left sticky left-0 bg-white">학급</th>
+                  ${appState.events.map(ev => `<th class="py-2 px-1.5 whitespace-nowrap">${ev.name}</th>`).join('')}
+                  <th class="py-2 text-blue-600 whitespace-nowrap">합계</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${standings.map(item => `
+                  <tr>
+                    <td class="py-2.5 text-left font-extrabold text-slate-800 sticky left-0 bg-white">${item.classInfo.id}</td>
+                    ${appState.events.map(ev => `
+                      <td class="py-2.5 font-semibold text-slate-600">${item.byEvent[ev.id] || 0}</td>
+                    `).join('')}
+                    <td class="py-2.5 font-black text-blue-600">${item.total}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+
+          <!-- 운영계획서 제15항 공식 배점 기준표 -->
+          <div class="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-sm space-y-2.5">
+            <h3 class="text-xs font-extrabold text-slate-800">종목별 공식 배점 기준표 (운영계획서 제15항)</h3>
+            <div class="divide-y divide-slate-100 text-xs">
+              ${appState.events.map(ev => `
+                <div class="py-2 flex items-center justify-between gap-2">
+                  <div>
+                    <span class="font-extrabold text-slate-800">${ev.name}</span>
+                    <span class="text-[10px] text-slate-400 ml-1">(${ev.location})</span>
+                  </div>
+                  <div class="flex items-center gap-1.5 text-[11px] font-bold">
+                    <span class="px-2 py-0.5 rounded bg-amber-50 text-amber-800">1위 ${ev.points[1]}점</span>
+                    <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700">2위 ${ev.points[2]}점</span>
+                    <span class="px-2 py-0.5 rounded bg-orange-50 text-orange-800">${ev.id === 'relay' ? '3·4위 70점 (5~7위 60·50·40)' : `3·4위 ${ev.points[3]}점`}</span>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <!-- 차트 2: 종목별 전체 배점 비중 도넛 차트 -->
+          <div class="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-sm space-y-2">
+            <h3 class="text-xs font-extrabold text-slate-800">${gradeTitlePrefix} 종목별 득점 분포 비중</h3>
+            <div class="h-52 w-full relative">
+              <canvas id="event-share-chart"></canvas>
+            </div>
+          </div>
+        </section>
+      `;
+    }
+
+    window.setStatsGradeFilter = function(gradeId) {
+      statsGradeFilter = gradeId;
+      renderCurrentTab();
+    };
+
+    window.toggleStatsAllGrades = function() {
+      const targetGrade = selectedGrade || '1학년';
+      statsGradeFilter = statsGradeFilter === 'all' ? targetGrade : 'all';
+      renderCurrentTab();
+    };
+
+    function initCharts() {
+      const standings = calculateStandings(statsGradeFilter);
+      const labels = standings.map(s => s.classInfo.id);
+      const eventPalette = ['#2563eb', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#06b6d4', '#f97316', '#14b8a6', '#6366f1'];
+
+      const ctx1 = document.getElementById('stacked-score-chart');
+      if (ctx1) {
+        if (stackedBarChart) stackedBarChart.destroy();
+        stackedBarChart = new Chart(ctx1, {
+          type: 'bar',
+          data: {
+            labels,
+            datasets: appState.events.map((ev, idx) => ({
+              label: ev.name,
+              data: standings.map(s => s.byEvent[ev.id] || 0),
+              backgroundColor: eventPalette[idx % eventPalette.length],
+              borderRadius: 4
+            }))
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: {
+                position: 'bottom',
+                labels: { boxWidth: 10, font: { size: 11, family: 'Pretendard' } }
+              }
+            },
+            scales: {
+              x: { stacked: true, grid: { display: false } },
+              y: { stacked: true, beginAtZero: true }
+            }
+          }
+        });
+      }
+
+      const ctx2 = document.getElementById('event-share-chart');
+      if (ctx2) {
+        if (eventShareChart) eventShareChart.destroy();
+        const eventTotals = appState.events.map(ev =>
+          standings.reduce((sum, s) => sum + (s.byEvent[ev.id] || 0), 0)
+        );
+        eventShareChart = new Chart(ctx2, {
+          type: 'doughnut',
+          data: {
+            labels: appState.events.map(e => e.name),
+            datasets: [{
+              data: eventTotals,
+              backgroundColor: eventPalette,
+              borderWidth: 2,
+              borderColor: '#ffffff'
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '62%',
+            plugins: {
+              legend: {
+                position: 'right',
+                labels: { boxWidth: 10, font: { size: 11, family: 'Pretendard' } }
+              }
+            }
+          }
+        });
+      }
+    }
+
+    // =========================================================================
+    // 8. 탭 4: [관리자 모드] PIN 인증 잠금 화면 & 실시간 경기/점수 제어
+    // =========================================================================
+    function renderAdminTab() {
+      if (!isAdminUnlocked) {
+        return `
+          <section class="py-6 flex flex-col items-center justify-center space-y-5">
+            <div class="w-16 h-16 rounded-3xl bg-slate-900 text-white flex items-center justify-center shadow-lg">
+              <i data-lucide="lock" class="w-7 h-7"></i>
+            </div>
+            <div class="text-center space-y-1">
+              <h2 class="text-lg font-extrabold text-slate-900">심판 및 관리자 전용 모드</h2>
+              <p class="text-xs text-slate-500">경기 점수와 일정은 인증된 관리자만 수정할 수 있습니다.</p>
+              <p class="inline-block px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-[11px] font-bold mt-1">
+                테스트용 기본 PIN 번호: 1234
+              </p>
+            </div>
+
+            <!-- 4자리 PIN 디스플레이 -->
+            <div class="flex gap-3 my-2">
+              ${[0, 1, 2, 3].map(i => `
+                <div class="w-12 h-14 rounded-2xl border-2 ${
+                  pinInputBuffer.length > i ? 'border-blue-600 bg-blue-50' : 'border-slate-200 bg-white'
+                } flex items-center justify-center text-xl font-black text-slate-900">
+                  ${pinInputBuffer.length > i ? '●' : ''}
+                </div>
+              `).join('')}
+            </div>
+
+            <!-- 모바일 숫자 키패드 -->
+            <div class="grid grid-cols-3 gap-2.5 w-full max-w-[280px]">
+              ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(num => `
+                <button onclick="pressPinDigit('${num}')" class="h-14 rounded-2xl bg-white border border-slate-200 text-lg font-extrabold text-slate-800 shadow-sm active:bg-slate-100 active:scale-95 transition">
+                  ${num}
+                </button>
+              `).join('')}
+              <button onclick="clearPinInput()" class="h-14 rounded-2xl bg-slate-100 text-xs font-bold text-slate-600 active:scale-95 transition">
+                초기화
+              </button>
+              <button onclick="pressPinDigit('0')" class="h-14 rounded-2xl bg-white border border-slate-200 text-lg font-extrabold text-slate-800 shadow-sm active:bg-slate-100 active:scale-95 transition">
+                0
+              </button>
+              <button onclick="backspacePin()" class="h-14 rounded-2xl bg-slate-100 text-slate-700 flex items-center justify-center active:scale-95 transition">
+                <i data-lucide="delete" class="w-5 h-5"></i>
+              </button>
+            </div>
+          </section>
+        `;
+      }
+
+      return `
+        <section class="space-y-4">
+          <!-- 상단 관리자 컨트롤 바 -->
+          <div class="bg-slate-900 text-white rounded-3xl p-4 flex items-center justify-between shadow-md">
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                <h2 class="text-sm font-extrabold">관리자 제어 패널 활성화</h2>
+              </div>
+              <p class="text-[11px] text-slate-400 mt-0.5">수정 사항은 모든 학생 기기에 즉시 반영됩니다.</p>
+            </div>
+            <button onclick="lockAdminMode()" class="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold flex items-center gap-1 active:scale-95 transition">
+              <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+              <span>잠금</span>
+            </button>
+          </div>
+
+          <!-- 관리자 서브 탭 -->
+          <div class="grid grid-cols-4 gap-1 bg-slate-200/70 p-1 rounded-2xl">
+            <button onclick="setAdminSubTab('matches')" class="py-2 rounded-xl text-[11px] font-bold transition ${
+              adminSubTab === 'matches' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+            }">점수/상태</button>
+            <button onclick="setAdminSubTab('bonus')" class="py-2 rounded-xl text-[11px] font-bold transition ${
+              adminSubTab === 'bonus' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+            }">종목 득점</button>
+            <button onclick="setAdminSubTab('events')" class="py-2 rounded-xl text-[11px] font-bold transition ${
+              adminSubTab === 'events' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+            }">종목 관리</button>
+            <button onclick="setAdminSubTab('addMatch')" class="py-2 rounded-xl text-[11px] font-bold transition ${
+              adminSubTab === 'addMatch' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+            }">+ 새 경기</button>
+          </div>
+
+          ${adminSubTab === 'matches' ? renderAdminMatchesEditor() : ''}
+          ${adminSubTab === 'bonus' ? renderAdminBonusEditor() : ''}
+          ${adminSubTab === 'events' ? renderAdminEventsEditor() : ''}
+          ${adminSubTab === 'addMatch' ? renderAdminAddMatchForm() : ''}
+        </section>
+      `;
+    }
+
+    function renderAdminMatchesEditor() {
+      const targetGrade = selectedGrade || '1학년';
+      const gradeMatches = appState.matches.filter(m => (m.grade || '1학년') === targetGrade || m.grade === '전학년');
+
+      return `
+        <div class="space-y-3">
+          <div class="px-1 flex items-center justify-between">
+            <span class="text-xs font-extrabold text-slate-700">${targetGrade} 및 공통 경기 목록 (${gradeMatches.length}건)</span>
+            <span class="text-[11px] text-slate-400">상단 바에서 학년 전환 가능</span>
+          </div>
+          ${gradeMatches.map(m => {
+            const ev = getEventById(m.eventId);
+            const currentGrade = m.grade || '1학년';
+            const currentDay = m.day || '1일차';
+
+            return `
+              <div class="bg-white rounded-3xl p-4 border border-slate-200 shadow-sm space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <span class="text-[11px] font-extrabold text-blue-600">${currentDay} · ${currentGrade} · ${ev.name}</span>
+                    <h4 class="text-xs font-extrabold text-slate-900 truncate">${m.round}</h4>
+                  </div>
+                  <select onchange="adminUpdateMatchStatus('${m.id}', this.value)" class="px-2.5 py-1.5 rounded-xl text-xs font-extrabold border border-slate-200 bg-slate-50">
+                    <option value="upcoming" ${m.status === 'upcoming' ? 'selected' : ''}>예정</option>
+                    <option value="live" ${m.status === 'live' ? 'selected' : ''}>진행중 (LIVE)</option>
+                    <option value="finished" ${m.status === 'finished' ? 'selected' : ''}>종료 (점수반영)</option>
+                  </select>
+                </div>
+
+                <!-- 실시간 스코어 조작기 -->
+                <div class="grid grid-cols-2 gap-2.5 bg-slate-50 p-3 rounded-2xl border border-slate-200/70">
+                  <div class="text-center space-y-1.5">
+                    <span class="text-xs font-extrabold text-slate-800 block">${m.teamA}</span>
+                    <div class="flex items-center justify-center gap-1.5">
+                      <button onclick="adminAdjustScore('${m.id}', 'A', -1)" class="w-8 h-8 rounded-xl bg-white border border-slate-300 font-black text-slate-700 active:scale-90">-</button>
+                      <input type="number" value="${m.scoreA}" onchange="adminSetScoreDirect('${m.id}', 'A', this.value)" class="w-12 h-8 text-center font-black text-sm bg-white border border-slate-200 rounded-xl" />
+                      <button onclick="adminAdjustScore('${m.id}', 'A', 1)" class="w-8 h-8 rounded-xl bg-blue-600 text-white font-black active:scale-90">+</button>
+                    </div>
+                  </div>
+                  <div class="text-center space-y-1.5">
+                    <span class="text-xs font-extrabold text-slate-800 block">${m.teamB}</span>
+                    <div class="flex items-center justify-center gap-1.5">
+                      <button onclick="adminAdjustScore('${m.id}', 'B', -1)" class="w-8 h-8 rounded-xl bg-white border border-slate-300 font-black text-slate-700 active:scale-90">-</button>
+                      <input type="number" value="${m.scoreB}" onchange="adminSetScoreDirect('${m.id}', 'B', this.value)" class="w-12 h-8 text-center font-black text-sm bg-white border border-slate-200 rounded-xl" />
+                      <button onclick="adminAdjustScore('${m.id}', 'B', 1)" class="w-8 h-8 rounded-xl bg-blue-600 text-white font-black active:scale-90">+</button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 시간 / 경기장 / 이동 공지 수정 -->
+                <div class="grid grid-cols-2 gap-2">
+                  <div>
+                    <label class="block text-[10px] font-bold text-slate-400 mb-0.5">시작 시간</label>
+                    <input type="text" value="${m.time}" onchange="adminUpdateMatchMeta('${m.id}', 'time', this.value)" class="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold" />
+                  </div>
+                  <div>
+                    <label class="block text-[10px] font-bold text-slate-400 mb-0.5">경기장 위치</label>
+                    <select onchange="adminUpdateMatchMeta('${m.id}', 'location', this.value)" class="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold bg-white">
+                      <option value="운동장" ${m.location === '운동장' ? 'selected' : ''}>운동장</option>
+                      <option value="3.1운동장" ${m.location === '3.1운동장' ? 'selected' : ''}>3.1운동장</option>
+                      <option value="미봉홀" ${m.location === '미봉홀' ? 'selected' : ''}>미봉홀</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label class="block text-[10px] font-bold text-slate-400 mb-0.5">이동 안내 공지</label>
+                  <input type="text" value="${m.notice || ''}" onchange="adminUpdateMatchMeta('${m.id}', 'notice', this.value)" class="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-medium" />
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function renderAdminBonusEditor() {
+      const targetGrade = selectedGrade || '1학년';
+      const gradeBonus = appState.bonusPoints?.[targetGrade] || {};
+
+      return `
+        <div class="bg-white rounded-3xl p-4 border border-slate-200 shadow-sm space-y-3 overflow-x-auto">
+          <div>
+            <h3 class="text-sm font-extrabold text-slate-900">${targetGrade} 반별(1~7반) 종목 점수 직접 입력</h3>
+            <p class="text-[11px] text-slate-500 mt-0.5">단체줄넘기·3인4각·미션달리기·계주 등 순위별 배점을 직접 입력·수정합니다.</p>
+          </div>
+          <table class="w-full min-w-[560px] text-center border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-slate-200 text-slate-500 font-bold">
+                <th class="py-2 text-left sticky left-0 bg-white">학급</th>
+                ${appState.events.map(ev => `<th class="py-2 px-1 whitespace-nowrap">${ev.name}</th>`).join('')}
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              ${appState.classes.map(cls => {
+                const row = gradeBonus[cls.id] || {};
+                return `
+                  <tr>
+                    <td class="py-2 text-left font-extrabold text-slate-800 sticky left-0 bg-white">${cls.id}</td>
+                    ${appState.events.map(ev => `
+                      <td class="py-1.5 px-1">
+                        <input
+                          type="number"
+                          min="0"
+                          step="10"
+                          value="${row[ev.id] || 0}"
+                          onchange="adminUpdateBonusPoint('${targetGrade}', '${cls.id}', '${ev.id}', this.value)"
+                          class="w-12 px-1 py-1 text-center font-bold bg-slate-50 border border-slate-200 rounded-lg text-xs"
+                        />
+                      </td>
+                    `).join('')}
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function renderAdminAddMatchForm() {
+      const targetGrade = selectedGrade || '1학년';
+      return `
+        <form onsubmit="handleAdminAddMatch(event)" class="bg-white rounded-3xl p-4 border border-slate-200 shadow-sm space-y-3">
+          <h3 class="text-sm font-extrabold text-slate-900">${targetGrade} 새 경기 일정 등록</h3>
+
+          <div class="grid grid-cols-3 gap-2">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">일차</label>
+              <select id="new-match-day" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50">
+                <option value="1일차">1일차</option>
+                <option value="2일차">2일차</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">학년 선택</label>
+              <select id="new-match-grade" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50">
+                <option value="1학년" ${targetGrade === '1학년' ? 'selected' : ''}>1학년</option>
+                <option value="2학년" ${targetGrade === '2학년' ? 'selected' : ''}>2학년</option>
+                <option value="3학년" ${targetGrade === '3학년' ? 'selected' : ''}>3학년</option>
+                <option value="전학년">전학년</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">종목 선택</label>
+              <select id="new-match-event" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50">
+                ${appState.events.map(ev => `<option value="${ev.id}">${ev.name}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">라운드 / 대진 설명</label>
+            <input id="new-match-round" type="text" required placeholder="예: 결승전 (1-1·2 vs 1-6)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">A팀 학급</label>
+              <select id="new-match-teamA" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50">
+                ${appState.classes.map(c => `<option value="${c.id}">${c.id}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">B팀 학급</label>
+              <select id="new-match-teamB" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50">
+                ${appState.classes.map((c, idx) => `<option value="${c.id}" ${idx === 1 ? 'selected' : ''}>${c.id}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">경기 시간</label>
+              <input id="new-match-time" type="text" required value="15:20" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">경기장 위치</label>
+              <select id="new-match-location" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50">
+                <option value="운동장">운동장</option>
+                <option value="3.1운동장">3.1운동장</option>
+                <option value="미봉홀">미봉홀</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">학생 이동 안내 문구</label>
+            <input id="new-match-notice" type="text" placeholder="예: 출전 학생은 10분 전 경기장 집결" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold" />
+          </div>
+
+          <button type="submit" class="w-full py-3 rounded-2xl bg-blue-600 text-white text-xs font-extrabold shadow-sm active:scale-98 transition">
+            경기 일정 추가 및 실시간 배포
+          </button>
+        </form>
+      `;
+    }
+
+    function renderAdminEventsEditor() {
+      return `
+        <div class="space-y-4">
+          <!-- 새 종목 추가 폼 -->
+          <form onsubmit="handleAdminAddEvent(event)" class="bg-white rounded-3xl p-4 border border-slate-200 shadow-sm space-y-3">
+            <div>
+              <h3 class="text-sm font-extrabold text-slate-900">+ 새 경기 종목 추가</h3>
+              <p class="text-[11px] text-slate-500 mt-0.5">추가된 종목은 점수통계 표, 배점표, 새 경기 등록에 즉시 반영됩니다.</p>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-1">종목 이름</label>
+                <input id="new-event-name" type="text" required placeholder="예: 풋살, 배드민턴" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-1">기본 경기장</label>
+                <select id="new-event-location" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50">
+                  <option value="운동장">운동장</option>
+                  <option value="3.1운동장">3.1운동장</option>
+                  <option value="미봉홀">미봉홀</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2">
+              <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-1">1위 배점</label>
+                <input id="new-event-p1" type="number" min="0" step="10" required value="100" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-center" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-1">2위 배점</label>
+                <input id="new-event-p2" type="number" min="0" step="10" required value="70" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-center" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-1">3·4위 배점</label>
+                <input id="new-event-p3" type="number" min="0" step="10" required value="50" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-center" />
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">종목 규칙 / 인원 설명</label>
+              <input id="new-event-desc" type="text" placeholder="예: 남녀 혼합 8인제 · 전후반 10분" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold" />
+            </div>
+
+            <button type="submit" class="w-full py-3 rounded-2xl bg-emerald-600 text-white text-xs font-extrabold shadow-sm active:scale-98 transition">
+              종목 추가하기
+            </button>
+          </form>
+
+          <!-- 현재 등록된 종목 목록 및 삭제 -->
+          <div class="bg-white rounded-3xl p-4 border border-slate-200 shadow-sm space-y-2.5">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-extrabold text-slate-900">등록된 경기 종목 (${appState.events.length}개)</h3>
+              <span class="text-[11px] text-slate-400">최소 1개 종목 유지</span>
+            </div>
+
+            <div class="divide-y divide-slate-100">
+              ${appState.events.map(ev => `
+                <div class="py-2.5 flex items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-1.5">
+                      <span class="text-xs font-extrabold text-slate-900">${ev.name}</span>
+                      <span class="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-bold text-slate-600">${ev.location}</span>
+                    </div>
+                    <p class="text-[11px] text-slate-500 mt-0.5">
+                      1위 ${ev.points?.[1] || 0}점 · 2위 ${ev.points?.[2] || 0}점 · 3·4위 ${ev.points?.[3] || 0}점
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onclick="handleAdminRemoveEvent('${ev.id}')"
+                    class="px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-600 border border-rose-200 text-[11px] font-extrabold hover:bg-rose-100 active:scale-95 transition shrink-0 flex items-center gap-1"
+                  >
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                    <span>제거</span>
+                  </button>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // 관리자 PIN 핸들러
+    window.pressPinDigit = function(digit) {
+      if (pinInputBuffer.length >= 4) return;
+      pinInputBuffer += digit;
+      if (pinInputBuffer.length === 4) {
+        if (pinInputBuffer === ADMIN_PIN) {
+          isAdminUnlocked = true;
+          pinInputBuffer = '';
+          updateHeaderAdminBadge();
+          showToast('관리자 모드가 잠금 해제되었습니다.', 'success');
+        } else {
+          pinInputBuffer = '';
+          showToast('비밀번호가 일치하지 않습니다. (기본: 1234)', 'error');
+        }
+      }
+      renderCurrentTab();
+    };
+
+    window.clearPinInput = function() {
+      pinInputBuffer = '';
+      renderCurrentTab();
+    };
+
+    window.backspacePin = function() {
+      pinInputBuffer = pinInputBuffer.slice(0, -1);
+      renderCurrentTab();
+    };
+
+    window.lockAdminMode = function() {
+      isAdminUnlocked = false;
+      pinInputBuffer = '';
+      updateHeaderAdminBadge();
+      showToast('관리자 모드가 잠금 처리되었습니다.', 'info');
+      renderCurrentTab();
+    };
+
+    window.setAdminSubTab = function(sub) {
+      adminSubTab = sub;
+      renderCurrentTab();
+    };
+
+    // 관리자 데이터 조작 핸들러
+    window.adminAdjustScore = function(matchId, teamSide, delta) {
+      const m = appState.matches.find(item => item.id === matchId);
+      if (!m) return;
+      if (teamSide === 'A') m.scoreA = Math.max(0, Number(m.scoreA) + delta);
+      if (teamSide === 'B') m.scoreB = Math.max(0, Number(m.scoreB) + delta);
+      persistState('실시간 점수가 업데이트되었습니다.');
+    };
+
+    window.adminSetScoreDirect = function(matchId, teamSide, val) {
+      const m = appState.matches.find(item => item.id === matchId);
+      if (!m) return;
+      const parsed = Math.max(0, parseInt(val, 10) || 0);
+      if (teamSide === 'A') m.scoreA = parsed;
+      if (teamSide === 'B') m.scoreB = parsed;
+      persistState('점수가 수정되었습니다.');
+    };
+
+    window.adminUpdateMatchStatus = function(matchId, newStatus) {
+      const m = appState.matches.find(item => item.id === matchId);
+      if (!m) return;
+      m.status = newStatus;
+      if (newStatus === 'finished') {
+        persistState('경기가 종료되어 종합 점수 통계에 반영되었습니다!');
+      } else {
+        persistState('경기 상태가 변경되었습니다.');
+      }
+    };
+
+    window.adminUpdateMatchMeta = function(matchId, field, value) {
+      const m = appState.matches.find(item => item.id === matchId);
+      if (!m) return;
+      m[field] = value;
+      persistState('경기 일정/장소 안내가 수정되었습니다.');
+    };
+
+    window.adminUpdateBonusPoint = function(grade, classId, eventId, val) {
+      if (!appState.bonusPoints) appState.bonusPoints = {};
+      if (!appState.bonusPoints[grade]) appState.bonusPoints[grade] = {};
+      if (!appState.bonusPoints[grade][classId]) appState.bonusPoints[grade][classId] = {};
+      appState.bonusPoints[grade][classId][eventId] = Math.max(0, parseInt(val, 10) || 0);
+      persistState(`${grade} ${classId} 종목 점수가 반영되었습니다.`);
+    };
+
+    window.handleAdminAddMatch = function(e) {
+      e.preventDefault();
+      const day = document.getElementById('new-match-day').value;
+      const grade = document.getElementById('new-match-grade').value;
+      const eventId = document.getElementById('new-match-event').value;
+      const round = document.getElementById('new-match-round').value.trim();
+      const teamA = document.getElementById('new-match-teamA').value;
+      const teamB = document.getElementById('new-match-teamB').value;
+      const time = document.getElementById('new-match-time').value.trim();
+      const location = document.getElementById('new-match-location').value;
+      const notice = document.getElementById('new-match-notice').value.trim();
+
+      if (teamA === teamB) {
+        showToast('서로 다른 학급을 선택해 주세요.', 'error');
+        return;
+      }
+
+      appState.matches.push({
+        id: 'm_' + Date.now(),
+        day,
+        grade,
+        eventId,
+        round,
+        time,
+        location,
+        status: 'upcoming',
+        teamA,
+        teamB,
+        scoreA: 0,
+        scoreB: 0,
+        awarded: false,
+        notice
+      });
+
+      adminSubTab = 'matches';
+      persistState(`${day} ${grade} 새 경기 일정이 추가되어 학생들에게 안내됩니다!`);
+    };
+
+    window.handleAdminAddEvent = function(e) {
+      e.preventDefault();
+      const name = document.getElementById('new-event-name').value.trim();
+      const location = document.getElementById('new-event-location').value;
+      const p1 = Math.max(0, parseInt(document.getElementById('new-event-p1').value, 10) || 0);
+      const p2 = Math.max(0, parseInt(document.getElementById('new-event-p2').value, 10) || 0);
+      const p3 = Math.max(0, parseInt(document.getElementById('new-event-p3').value, 10) || 0);
+      const desc = document.getElementById('new-event-desc').value.trim() || '공식 체육한마당 경기';
+
+      if (!name) return;
+
+      const isDuplicate = appState.events.some(ev => ev.name === name);
+      if (isDuplicate) {
+        showToast('이미 동일한 이름의 종목이 등록되어 있습니다.', 'error');
+        return;
+      }
+
+      const newId = 'ev_' + Date.now();
+      appState.events.push({
+        id: newId,
+        name,
+        icon: 'trophy',
+        points: { 1: p1, 2: p2, 3: p3, 4: p3 },
+        desc,
+        location
+      });
+
+      // 전 학년(1~3학년) · 전 반(1~7반) 점수 테이블에 새 종목 키 초기화
+      ['1학년', '2학년', '3학년'].forEach(g => {
+        if (!appState.bonusPoints[g]) appState.bonusPoints[g] = {};
+        appState.classes.forEach(cls => {
+          if (!appState.bonusPoints[g][cls.id]) appState.bonusPoints[g][cls.id] = {};
+          appState.bonusPoints[g][cls.id][newId] = 0;
+        });
+      });
+
+      persistState(`새 종목 '${name}'이(가) 추가되었습니다!`);
+    };
+
+    window.handleAdminRemoveEvent = function(eventId) {
+      if (appState.events.length <= 1) {
+        showToast('최소 1개 이상의 종목은 유지되어야 합니다.', 'error');
+        return;
+      }
+
+      const targetEvent = appState.events.find(ev => ev.id === eventId);
+      if (!targetEvent) return;
+
+      // 종목 목록에서 제거
+      appState.events = appState.events.filter(ev => ev.id !== eventId);
+
+      // 해당 종목으로 등록된 경기도 함께 정리
+      appState.matches = appState.matches.filter(m => m.eventId !== eventId);
+
+      // 전 학년·전 반 점수 테이블에서 해당 종목 점수 키 정리
+      ['1학년', '2학년', '3학년'].forEach(g => {
+        if (!appState.bonusPoints?.[g]) return;
+        appState.classes.forEach(cls => {
+          if (appState.bonusPoints[g][cls.id]) {
+            delete appState.bonusPoints[g][cls.id][eventId];
+          }
+        });
+      });
+
+      persistState(`'${targetEvent.name}' 종목이 제거되었습니다.`);
+    };
+
+    // =========================================================================
+    // 9. 초기 실행
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      updateHeaderAdminBadge();
+      renderCurrentTab();
+      startAutoRefreshLoop();
+      initFirebaseSync();
+    });
+  </script>
+</body>
+</html>
